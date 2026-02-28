@@ -1,0 +1,1697 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dragon Tap!</title>
+  <style>
+    :root{
+      --bg1:#0b1020;
+      --bg2:#101a33;
+      --panel: rgba(255,255,255,.08);
+      --panel2: rgba(255,255,255,.12);
+      --text: rgba(255,255,255,.92);
+      --muted: rgba(255,255,255,.70);
+      --good: rgba(120,255,170,.95);
+      --warn: rgba(255,210,120,.95);
+      --bad: rgba(255,120,120,.95);
+      --shadow: rgba(0,0,0,.35);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      color:var(--text);
+      background:
+        radial-gradient(1200px 700px at 50% 20%, rgba(130,170,255,.18), transparent 55%),
+        radial-gradient(900px 500px at 20% 90%, rgba(255,160,120,.12), transparent 60%),
+        linear-gradient(180deg, var(--bg1), var(--bg2));
+      overflow:hidden;
+      user-select:none;
+      -webkit-user-select:none;
+      touch-action: manipulation;
+    }
+
+    /* Top HUD */
+    .hud{
+      position:fixed;
+      left:0; right:0; top:0;
+      display:flex;
+      gap:.75rem;
+      padding:.75rem;
+      align-items:stretch;
+      justify-content:space-between;
+      z-index:20;
+      pointer-events:none;
+    }
+    .hud .left, .hud .right{
+      display:flex;
+      gap:.75rem;
+      align-items:stretch;
+    }
+    .card{
+      pointer-events:auto;
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,.12);
+      box-shadow: 0 12px 28px var(--shadow);
+      border-radius: 14px;
+      padding: .65rem .8rem;
+      min-width: 140px;
+      backdrop-filter: blur(10px);
+    }
+    .card .label{
+      font-size:.78rem;
+      opacity:.8;
+      letter-spacing:.02em;
+      margin-bottom:.25rem;
+    }
+    .card .value{
+      font-size:1.15rem;
+      font-weight:750;
+      line-height:1.1;
+      display:flex;
+      align-items:baseline;
+      gap:.5rem;
+    }
+    .chip{
+      display:inline-flex;
+      align-items:center;
+      gap:.35rem;
+      padding:.2rem .5rem;
+      border-radius: 999px;
+      background: var(--panel2);
+      border: 1px solid rgba(255,255,255,.14);
+      font-size:.8rem;
+      opacity:.92;
+    }
+    .chip.timer-low{
+      background: rgba(255,120,120,.18);
+      border-color: rgba(255,120,120,.35);
+    }
+    .chip.paused{
+      background: rgba(255,255,255,.08);
+      border-color: rgba(255,255,255,.20);
+      opacity: .9;
+    }
+
+    .btn{
+      pointer-events:auto;
+      border: 1px solid rgba(255,255,255,.16);
+      background: rgba(255,255,255,.10);
+      color:var(--text);
+      padding:.55rem .75rem;
+      border-radius: 12px;
+      cursor:pointer;
+      font-weight:700;
+      box-shadow: 0 12px 28px var(--shadow);
+      backdrop-filter: blur(10px);
+      transition: transform .08s ease, background .15s ease, border-color .15s ease, opacity .15s ease;
+      white-space: nowrap;
+    }
+    .btn:hover{ background: rgba(255,255,255,.13); }
+    .btn:active{ transform: translateY(1px) scale(.99); }
+    .btn.primary{
+      background: rgba(130,170,255,.18);
+      border-color: rgba(130,170,255,.35);
+    }
+    .btn.danger{
+      background: rgba(255,120,120,.14);
+      border-color: rgba(255,120,120,.30);
+    }
+    .btn[disabled]{ opacity:.45; cursor:not-allowed; transform:none; }
+
+    /* Combo bar */
+    .comboWrap{
+      margin-top:.35rem;
+      height:10px;
+      border-radius:999px;
+      background: rgba(255,255,255,.14);
+      overflow:hidden;
+    }
+    .comboFill{
+      height:100%;
+      width:0%;
+      background: rgba(255,255,255,.72);
+      transition: width .08s linear;
+    }
+
+    /* Game stage */
+    #stage{
+      position:fixed;
+      inset:0;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding-top: 76px;
+    }
+
+    /* Dragon container */
+    #dragonWrap{
+      position:absolute;
+      width: min(420px, 74vw);
+      aspect-ratio: 1 / 1; /* updated at runtime to image aspect ratio */
+      transform: translate(-50%, -50%);
+      left: 50%;
+      top: 55%;
+      filter: drop-shadow(0 18px 22px rgba(0,0,0,.40));
+      cursor:pointer;
+      will-change: transform, left, top;
+    }
+
+    #dragonWrap, #dragonWrap *{ -webkit-tap-highlight-color: transparent; }
+
+    /* PNG fills wrap */
+    #dragonImg{
+      width:100%;
+      height:100%;
+      object-fit: contain;
+      display:block;
+      pointer-events:none; /* wrapper handles taps */
+      user-select:none;
+      -webkit-user-select:none;
+      -webkit-user-drag:none;
+    }
+
+    /* Outfit overlays */
+    #outfitLayer{
+      position:absolute;
+      inset:0;
+      pointer-events:none;
+    }
+
+    /* Weak spot overlay ring */
+    #weakSpot{
+      position:absolute;
+      inset:0;
+      pointer-events:none;
+      display:none;
+    }
+    #weakSpot::before{
+      content:"";
+      position:absolute;
+      left:49%;
+      top:66%;
+      width:14%;
+      height:14%;
+      transform: translate(-50%, -50%);
+      border-radius:999px;
+      border: 3px solid rgba(255,230,140,.95);
+      box-shadow: 0 0 0 8px rgba(255,230,140,.12);
+      animation: ping 900ms ease-out infinite;
+    }
+
+    .pop{ animation: pop .15s ease-out; }
+    @keyframes pop{
+      from{ transform: translate(-50%,-50%) scale(1); }
+      to{ transform: translate(-50%,-50%) scale(1.03); }
+    }
+
+    .float{
+      position:absolute;
+      left:0; top:0;
+      transform: translate(-50%,-50%);
+      font-weight:900;
+      letter-spacing:.01em;
+      text-shadow: 0 10px 20px rgba(0,0,0,.45);
+      pointer-events:none;
+      animation: floatUp 900ms ease-out forwards;
+      will-change: transform, opacity;
+    }
+    @keyframes floatUp{
+      0%   { opacity:0; transform: translate(-50%,-50%) translateY(8px) scale(.96); }
+      10%  { opacity:1; }
+      100% { opacity:0; transform: translate(-50%,-50%) translateY(-44px) scale(1.02); }
+    }
+
+    .coin{
+      position:absolute;
+      left:0; top:0;
+      width: 22px;
+      height: 22px;
+      transform: translate(-50%,-50%);
+      pointer-events:none;
+      animation: coinFly 850ms cubic-bezier(.14,.78,.22,1) forwards;
+      will-change: transform, opacity;
+      filter: drop-shadow(0 10px 10px rgba(0,0,0,.35));
+    }
+    @keyframes coinFly{
+      0%   { opacity:0; transform: translate(-50%,-50%) translateY(6px) scale(.95) rotate(0deg); }
+      15%  { opacity:1; }
+      100% { opacity:0; transform: translate(-50%,-50%) translateY(-58px) scale(1.05) rotate(210deg); }
+    }
+
+    .ping{ animation: ping 900ms ease-out infinite; transform-origin: center; }
+    @keyframes ping{
+      0% { opacity:.55; transform: scale(.92); }
+      60%{ opacity:.0;  transform: scale(1.18); }
+      100%{ opacity:0; transform: scale(1.18); }
+    }
+
+    /* Mini dragons (Hard mode) */
+    .miniDragon{
+      position:absolute;
+      pointer-events:auto;
+      user-select:none;
+      -webkit-user-select:none;
+      filter: drop-shadow(0 14px 14px rgba(0,0,0,.35));
+      will-change: transform, left, top;
+    }
+    .miniDragon img{
+      width:100%;
+      height:100%;
+      object-fit: contain;
+      display:block;
+      pointer-events:none;
+      user-select:none;
+      -webkit-user-select:none;
+      -webkit-user-drag:none;
+    }
+
+    #centerMsg{
+      position:fixed;
+      left:50%;
+      top:52%;
+      transform: translate(-50%, -50%);
+      text-align:center;
+      background: rgba(0,0,0,.28);
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 18px;
+      padding: 1rem 1.1rem;
+      width: min(520px, 92vw);
+      box-shadow: 0 18px 40px rgba(0,0,0,.45);
+      backdrop-filter: blur(10px);
+      z-index:30;
+    }
+    #centerMsg h1{ margin:.1rem 0 .35rem 0; font-size: 1.25rem; letter-spacing:.01em; }
+    #centerMsg p{ margin:.35rem 0; opacity:.9; line-height:1.35; }
+    #centerMsg .row{ display:flex; gap:.6rem; justify-content:center; flex-wrap:wrap; margin-top:.75rem; }
+    #centerMsg.hidden{ display:none; }
+
+    .hint{
+      position:fixed;
+      left:50%;
+      bottom:14px;
+      transform: translateX(-50%);
+      font-size:.9rem;
+      opacity:.72;
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.10);
+      border-radius: 999px;
+      padding: .4rem .75rem;
+      backdrop-filter: blur(8px);
+      z-index:10;
+    }
+
+    /* Modal base */
+    .modal{
+      position:fixed;
+      inset:0;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      background: rgba(0,0,0,.55);
+      backdrop-filter: blur(10px);
+      z-index:40;
+      padding: 1rem;
+    }
+    .panel{
+      width: min(680px, 96vw);
+      background: rgba(0,0,0,.35);
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 18px;
+      box-shadow: 0 18px 40px rgba(0,0,0,.45);
+      padding: 1rem 1.1rem;
+    }
+    .toprow{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:.75rem;
+      margin-bottom:.5rem;
+    }
+    h2{
+      margin:.2rem 0;
+      font-size: 1.15rem;
+      letter-spacing:.01em;
+    }
+    .meta{
+      opacity:.85;
+      font-size:.92rem;
+      margin:.15rem 0 .75rem 0;
+      line-height: 1.35;
+    }
+
+    /* Name entry */
+    .entryBox{
+      display:none;
+      gap:.6rem;
+      align-items:stretch;
+      margin: .75rem 0 1rem 0;
+      flex-wrap:wrap;
+    }
+    .entryBox.show{ display:flex; }
+    .input{
+      flex: 1 1 240px;
+      min-width: 200px;
+      padding:.6rem .7rem;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.18);
+      background: rgba(255,255,255,.08);
+      color: var(--text);
+      outline: none;
+      box-shadow: 0 12px 28px rgba(0,0,0,.25);
+    }
+    .input::placeholder{ color: rgba(255,255,255,.55); }
+
+    /* Score list */
+    #scoreList{
+      list-style:none;
+      padding:0;
+      margin:0;
+      display:flex;
+      flex-direction:column;
+      gap:.45rem;
+      max-height: min(44vh, 360px);
+      overflow:auto;
+    }
+    .scoreRow{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:1rem;
+      padding:.55rem .65rem;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.06);
+    }
+    .scoreRow .rank{ opacity:.85; font-weight:900; width: 3.2rem; flex: 0 0 auto; }
+    .scoreRow .who{ font-weight:850; }
+    .scoreRow .when{ opacity:.75; font-size:.85rem; }
+    .scoreRow .pts{ font-weight:950; }
+    .scoreRow .leftBits{ display:flex; flex-direction:column; gap:.12rem; }
+    .scoreRow .line1{ display:flex; gap:.7rem; align-items:baseline; flex-wrap:wrap; }
+    .scoreRow .line2{ opacity:.78; font-size:.85rem; }
+
+    .actions{
+      display:flex;
+      gap:.6rem;
+      justify-content:flex-end;
+      margin-top: .9rem;
+      flex-wrap:wrap;
+    }
+
+    /* Shop */
+    .shopGrid{
+      display:grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .65rem;
+    }
+    @media (max-width: 560px){
+      .shopGrid{ grid-template-columns: 1fr; }
+    }
+    .shopItem{
+      border: 1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.06);
+      border-radius: 14px;
+      padding: .75rem;
+      display:flex;
+      gap:.75rem;
+      align-items:center;
+      justify-content:space-between;
+    }
+    .shopItem .info{
+      display:flex;
+      flex-direction:column;
+      gap:.2rem;
+      min-width: 0;
+    }
+    .shopItem .name{
+      font-weight:900;
+      letter-spacing:.01em;
+      display:flex;
+      gap:.5rem;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .shopItem .desc{
+      opacity:.78;
+      font-size:.9rem;
+      line-height:1.25;
+    }
+    .tag{
+      display:inline-flex;
+      align-items:center;
+      padding:.15rem .45rem;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.14);
+      background: rgba(255,255,255,.08);
+      font-size:.78rem;
+      opacity:.9;
+    }
+
+    /* Simple HTML outfits */
+    .outfit{
+      position:absolute;
+      pointer-events:none;
+      filter: drop-shadow(0 10px 10px rgba(0,0,0,.25));
+    }
+    .outfit.sunglasses{
+      left:48%;
+      top:34%;
+      width:36%;
+      height:10%;
+      transform: translate(-50%,-50%) rotate(-2deg);
+      display:flex;
+      gap:6%;
+      align-items:center;
+      justify-content:center;
+    }
+    .outfit.sunglasses .lens{
+      width:40%;
+      height:100%;
+      background: rgba(0,0,0,.70);
+      border: 2px solid rgba(255,255,255,.20);
+      border-radius: 14px;
+    }
+    .outfit.sunglasses .bridge{
+      width:10%;
+      height:35%;
+      background: rgba(0,0,0,.55);
+      border-radius: 6px;
+    }
+
+    .outfit.partyhat{
+      left:52%;
+      top:16%;
+      width:22%;
+      height:22%;
+      transform: translate(-50%,-50%) rotate(6deg);
+    }
+    .outfit.partyhat::before{
+      content:"";
+      position:absolute;
+      inset:0;
+      background: rgba(255,120,160,.85);
+      clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+      border: 2px solid rgba(255,255,255,.30);
+      border-radius: 10px;
+    }
+    .outfit.partyhat::after{
+      content:"";
+      position:absolute;
+      left:50%;
+      top:-10%;
+      width:22%;
+      height:22%;
+      transform: translate(-50%, 0);
+      background: rgba(255,255,255,.78);
+      border-radius: 999px;
+      box-shadow: 0 8px 16px rgba(0,0,0,.18);
+    }
+
+    .outfit.crown{
+      left:53%;
+      top:18%;
+      width:28%;
+      height:16%;
+      transform: translate(-50%,-50%) rotate(3deg);
+      background: rgba(255,210,90,.92);
+      border: 2px solid rgba(255,255,255,.30);
+      border-radius: 10px;
+      clip-path: polygon(0% 75%, 10% 35%, 25% 75%, 40% 35%, 55% 75%, 70% 35%, 85% 75%, 100% 35%, 100% 100%, 0% 100%);
+    }
+
+    .outfit.cape{
+      left:34%;
+      top:56%;
+      width:34%;
+      height:36%;
+      transform: translate(-50%,-50%) rotate(-10deg);
+      background: rgba(130,170,255,.22);
+      border: 2px solid rgba(255,255,255,.16);
+      border-radius: 22px 80px 80px 22px;
+      clip-path: polygon(25% 0%, 100% 18%, 88% 100%, 12% 86%, 0% 40%);
+      opacity:.95;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="hud">
+    <div class="left">
+      <div class="card">
+        <div class="label">Score</div>
+        <div class="value">
+          <span id="score">0</span>
+          <span class="chip" id="multChip">x1</span>
+        </div>
+      </div>
+
+      <div class="card" style="min-width: 210px;">
+        <div class="label">Combo</div>
+        <div class="value">
+          <span id="combo">0</span>
+          <span class="chip" id="comboState">cold</span>
+        </div>
+        <div class="comboWrap" aria-hidden="true">
+          <div class="comboFill" id="comboFill"></div>
+        </div>
+      </div>
+
+      <div class="card" style="min-width: 170px;">
+        <div class="label">Time</div>
+        <div class="value">
+          <span id="timeLeft">00:30</span>
+          <span class="chip" id="timeChip">paused</span>
+        </div>
+      </div>
+
+      <div class="card" style="min-width: 190px;">
+        <div class="label">Bank</div>
+        <div class="value">
+          <span id="bankPts">0</span>
+          <span class="chip">pts</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="right">
+      <button class="btn" id="pauseBtn" title="Pause/Resume">⏸ Pause</button>
+      <button class="btn" id="scoresBtn" title="Scoreboard">🏆 Scores</button>
+      <button class="btn" id="shopBtn" title="Shop">🛒 Shop</button>
+      <button class="btn" id="modeBtn" title="Toggle Hard Mode">⚡ Hard: OFF</button>
+      <button class="btn" id="soundBtn" title="Toggle sound (S)">🔊 Sound</button>
+      <button class="btn primary" id="restartBtn" title="Restart (R)">↻ Restart</button>
+    </div>
+  </div>
+
+  <div id="stage">
+    <div id="dragonWrap" role="button" tabindex="0" aria-label="Tap the dragon">
+      <!-- Put your transparent PNG in the same folder as this file and name it dragon.png -->
+      <img id="dragonImg" src="./dragon.png" alt="Dragon" draggable="false" />
+      <div id="outfitLayer" aria-hidden="true"></div>
+      <div id="weakSpot" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div id="centerMsg">
+    <h1>🐉 Dragon Tap!</h1>
+    <p id="centerLine1">Click / tap the dragon to collect treasure. Keep a streak going to build a <b>combo</b> and score faster.</p>
+    <p>Sometimes a <b>weak spot</b> appears — hit it for bonus points.</p>
+    <div class="row">
+      <button class="btn primary" id="playBtn">Start</button>
+    </div>
+  </div>
+
+  <div class="hint" id="hint">Tip: fast taps = higher combo multiplier</div>
+
+  <!-- SCOREBOARD MODAL -->
+  <div id="scoreModal" class="modal" aria-hidden="true">
+    <div class="panel" role="dialog" aria-label="Scoreboard">
+      <div class="toprow">
+        <h2>🏆 Scoreboard</h2>
+        <button class="btn" id="closeScoresBtn">✕ Close</button>
+      </div>
+
+      <div class="meta" id="scoreMeta">Top scores saved on this device.</div>
+
+      <div class="entryBox" id="entryBox">
+        <input class="input" id="nameInput" type="text" maxlength="16" placeholder="Your name" />
+        <button class="btn primary" id="saveScoreBtn" disabled>Save</button>
+      </div>
+
+      <ol id="scoreList"></ol>
+
+      <div class="actions">
+        <button class="btn danger" id="clearScoresBtn">🧹 Clear</button>
+        <button class="btn primary" id="closeScoresBtn2">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHOP MODAL -->
+  <div id="shopModal" class="modal" aria-hidden="true">
+    <div class="panel" role="dialog" aria-label="Shop">
+      <div class="toprow">
+        <h2>🛒 Dragon Shop</h2>
+        <button class="btn" id="closeShopBtn">✕ Close</button>
+      </div>
+      <div class="meta" id="shopMeta">Spend your bank points on outfits. Owned outfits can be equipped anytime.</div>
+
+      <div class="shopGrid" id="shopGrid"></div>
+
+      <div class="actions">
+        <button class="btn danger" id="resetShopBtn">Reset Shop</button>
+        <button class="btn primary" id="closeShopBtn2">Done</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ---------- Utilities ----------
+  const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const now = () => performance.now();
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const formatMMSS = (sec) => `${pad2(Math.floor(sec/60))}:${pad2(sec%60)}`;
+  const escapeHtml = (str) => String(str)
+    .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+    .replaceAll('"',"&quot;").replaceAll("'","&#039;");
+
+  // ---------- Elements ----------
+  const stage = document.getElementById('stage');
+  const dragonWrap = document.getElementById('dragonWrap');
+  const dragonImg  = document.getElementById('dragonImg');
+  const weakSpotEl = document.getElementById('weakSpot');
+  const outfitLayer = document.getElementById('outfitLayer');
+
+  const scoreEl = document.getElementById('score');
+  const multChip = document.getElementById('multChip');
+  const comboEl = document.getElementById('combo');
+  const comboFill = document.getElementById('comboFill');
+  const comboState = document.getElementById('comboState');
+
+  const timeLeftEl = document.getElementById('timeLeft');
+  const timeChipEl = document.getElementById('timeChip');
+
+  const bankPtsEl = document.getElementById('bankPts');
+
+  const centerMsg = document.getElementById('centerMsg');
+  const centerLine1 = document.getElementById('centerLine1');
+  const playBtn = document.getElementById('playBtn');
+
+  const restartBtn = document.getElementById('restartBtn');
+  const soundBtn = document.getElementById('soundBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const scoresBtn = document.getElementById('scoresBtn');
+  const shopBtn = document.getElementById('shopBtn');
+  const modeBtn = document.getElementById('modeBtn');
+  const hint = document.getElementById('hint');
+
+  // Scoreboard modal
+  const scoreModal = document.getElementById('scoreModal');
+  const scoreList = document.getElementById('scoreList');
+  const scoreMeta = document.getElementById('scoreMeta');
+  const closeScoresBtn = document.getElementById('closeScoresBtn');
+  const closeScoresBtn2 = document.getElementById('closeScoresBtn2');
+  const clearScoresBtn = document.getElementById('clearScoresBtn');
+  const entryBox = document.getElementById('entryBox');
+  const nameInput = document.getElementById('nameInput');
+  const saveScoreBtn = document.getElementById('saveScoreBtn');
+
+  // Shop modal
+  const shopModal = document.getElementById('shopModal');
+  const shopGrid = document.getElementById('shopGrid');
+  const shopMeta = document.getElementById('shopMeta');
+  const closeShopBtn = document.getElementById('closeShopBtn');
+  const closeShopBtn2 = document.getElementById('closeShopBtn2');
+  const resetShopBtn = document.getElementById('resetShopBtn');
+
+  // ---------- State ----------
+  let running = false;
+  let paused = false;
+  let score = 0;
+
+  // Combo logic
+  let combo = 0;
+  let comboMaxWindowMs = 1200;
+  let comboDeadline = 0;
+  let multiplier = 1;
+
+  // Dragon motion
+  let targetX = 50, targetY = 55;
+  let curX = 50, curY = 55;
+  let lastMoveAt = 0;
+  let moveEveryMs = 1400;
+
+  // Weak spot
+  let weakSpotActive = false;
+  let weakSpotUntil = 0;
+
+  // Sound
+  let soundOn = true;
+  let audioCtx = null;
+
+  // Timer
+  const GAME_DURATION_SEC = 30;
+  let timeLeftSec = GAME_DURATION_SEC;
+  let timerId = null;
+
+  // Scoreboard storage
+  const SCORE_KEY = "dragonTapScores_v4";
+  const NAME_KEY  = "dragonTapLastName_v1";
+  let pendingScore = null;   // { points, ts }
+  let nameRequired = false;  // locks scoreboard modal until saved
+
+  // Bank + Shop storage
+  const BANK_KEY = "dragonTapBank_v1";
+  const OWNED_KEY = "dragonTapOwned_v1";
+  const EQUIPPED_KEY = "dragonTapEquipped_v1";
+
+  // Hard mode + minis
+  let hardMode = false;
+  let miniTimerId = null;
+  let miniAlive = new Set();
+
+  const DIFF = {
+    normal: {
+      tapBase: 1,
+      weakBonus: 6,
+      moveEveryBase: 1400,
+      lerp: 0.05,
+      mini: { enabled:false, everyMs: 0, speedPxPerSec: 0, points: 0 }
+    },
+    hard: {
+      tapBase: 2,
+      weakBonus: 10,
+      moveEveryBase: 850,
+      lerp: 0.085,
+      mini: { enabled:true, everyMs: 900, speedPxPerSec: 520, points: 18 }
+    }
+  };
+  function curDiff(){ return hardMode ? DIFF.hard : DIFF.normal; }
+  function updateModeBtn(){
+    modeBtn.textContent = hardMode ? "⚡ Hard: ON" : "⚡ Hard: OFF";
+    modeBtn.classList.toggle("primary", hardMode);
+  }
+
+  // ---------- PNG hit testing (tap only on non-transparent pixels) ----------
+  const hitCanvas = document.createElement("canvas");
+  const hitCtx = hitCanvas.getContext("2d", { willReadFrequently: true });
+  let hitReady = false;
+
+  function prepareHitCanvas(){
+    if (!dragonImg.complete || !dragonImg.naturalWidth) return;
+
+    const w = dragonImg.naturalWidth;
+    const h = dragonImg.naturalHeight;
+
+    // ensure wrapper matches image aspect to reduce dead padding
+    dragonWrap.style.aspectRatio = `${w} / ${h}`;
+
+    hitCanvas.width = w;
+    hitCanvas.height = h;
+
+    hitCtx.clearRect(0,0,hitCanvas.width, hitCanvas.height);
+    hitCtx.drawImage(dragonImg, 0, 0);
+    hitReady = true;
+  }
+  dragonImg.addEventListener("load", prepareHitCanvas);
+  prepareHitCanvas();
+
+  function clientToImagePixel(clientX, clientY){
+    const r = dragonImg.getBoundingClientRect();
+    const iw = dragonImg.naturalWidth;
+    const ih = dragonImg.naturalHeight;
+
+    const bw = r.width;
+    const bh = r.height;
+
+    const scale = Math.min(bw / iw, bh / ih);
+    const drawnW = iw * scale;
+    const drawnH = ih * scale;
+
+    const offX = (bw - drawnW) / 2;
+    const offY = (bh - drawnH) / 2;
+
+    const x = clientX - r.left;
+    const y = clientY - r.top;
+
+    if (x < offX || y < offY || x > offX + drawnW || y > offY + drawnH){
+      return null;
+    }
+
+    const ix = Math.floor((x - offX) / scale);
+    const iy = Math.floor((y - offY) / scale);
+
+    if (ix < 0 || iy < 0 || ix >= iw || iy >= ih) return null;
+    return { ix, iy, iw, ih };
+  }
+
+  function isOpaqueHit(clientX, clientY, alphaThreshold = 20){
+    if (!hitReady) return true; // if not ready, allow taps
+
+    const m = clientToImagePixel(clientX, clientY);
+    if (!m) return false;
+
+    try{
+      const pixel = hitCtx.getImageData(m.ix, m.iy, 1, 1).data;
+      return pixel[3] > alphaThreshold;
+    }catch(err){
+      console.warn("Hit-test disabled:", err);
+      hitReady = false;
+      return true;
+    }
+  }
+
+  // ---------- Outfit catalog (HTML overlays) ----------
+  const OUTFITS = [
+    { id:"none", name:"No Outfit", price:0, desc:"Back to basics.", render:()=>"" },
+    {
+      id:"sunglasses", name:"Cool Shades", price:150, desc:"Instantly +10 cool (not actually).",
+      render:()=>`
+        <div class="outfit sunglasses" aria-hidden="true">
+          <div class="lens"></div><div class="bridge"></div><div class="lens"></div>
+        </div>`
+    },
+    { id:"partyhat", name:"Party Hat", price:220, desc:"For dragons who celebrate every tap.", render:()=>`<div class="outfit partyhat" aria-hidden="true"></div>` },
+    { id:"crown", name:"Tiny Crown", price:420, desc:"Royal dragon energy.", render:()=>`<div class="outfit crown" aria-hidden="true"></div>` },
+    { id:"cape", name:"Hero Cape", price:600, desc:"Dramatic. Flowy. Very heroic.", render:()=>`<div class="outfit cape" aria-hidden="true"></div>` }
+  ];
+
+  // ---------- Sound ----------
+  function ensureAudio(){
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  function beep(freq=440, dur=0.06, type="sine", gain=0.04){
+    if (!soundOn) return;
+    ensureAudio();
+    const t = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t);
+    o.stop(t + dur);
+  }
+
+  // ---------- Bank / Shop ----------
+  function getBank(){
+    const n = parseInt(localStorage.getItem(BANK_KEY) || "0", 10);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+  function setBank(v){
+    const n = Math.max(0, Math.floor(v));
+    localStorage.setItem(BANK_KEY, String(n));
+    bankPtsEl.textContent = String(n);
+  }
+  function addToBank(points){
+    setBank(getBank() + Math.max(0, Math.floor(points)));
+  }
+
+  function loadOwned(){
+    try{
+      const raw = localStorage.getItem(OWNED_KEY);
+      const arr = raw ? JSON.parse(raw) : ["none"];
+      return Array.isArray(arr) ? arr : ["none"];
+    }catch(e){
+      return ["none"];
+    }
+  }
+  function saveOwned(arr){
+    localStorage.setItem(OWNED_KEY, JSON.stringify(Array.from(new Set(arr))));
+  }
+  function isOwned(id){
+    return loadOwned().includes(id);
+  }
+
+  function getEquipped(){
+    return localStorage.getItem(EQUIPPED_KEY) || "none";
+  }
+  function setEquipped(id){
+    localStorage.setItem(EQUIPPED_KEY, id);
+    renderEquipped();
+  }
+
+  function renderEquipped(){
+    const eq = getEquipped();
+    const outfit = OUTFITS.find(o => o.id === eq) || OUTFITS[0];
+    outfitLayer.innerHTML = outfit.render ? outfit.render() : "";
+  }
+
+  function renderShop(){
+    const bank = getBank();
+    const owned = loadOwned();
+    shopGrid.innerHTML = "";
+
+    if (!owned.includes("none")) { owned.push("none"); saveOwned(owned); }
+
+    shopMeta.textContent = `Bank: ${bank} points. Buy outfits, then equip them.`;
+
+    for (const item of OUTFITS){
+      const ownedAlready = owned.includes(item.id);
+      const equipped = getEquipped() === item.id;
+
+      const row = document.createElement("div");
+      row.className = "shopItem";
+
+      const left = document.createElement("div");
+      left.className = "info";
+      left.innerHTML = `
+        <div class="name">
+          ${escapeHtml(item.name)}
+          <span class="tag">${item.price} pts</span>
+          ${equipped ? `<span class="tag">equipped</span>` : (ownedAlready ? `<span class="tag">owned</span>` : ``)}
+        </div>
+        <div class="desc">${escapeHtml(item.desc)}</div>
+      `;
+
+      const right = document.createElement("div");
+      right.style.display = "flex";
+      right.style.gap = ".5rem";
+      right.style.flexWrap = "wrap";
+      right.style.justifyContent = "flex-end";
+
+      const buyBtn = document.createElement("button");
+      buyBtn.className = "btn";
+      buyBtn.textContent = ownedAlready ? "Bought" : `Buy`;
+      buyBtn.disabled = ownedAlready || item.id === "none" || bank < item.price;
+
+      buyBtn.addEventListener("click", () => {
+        const b = getBank();
+        if (ownedAlready || item.id === "none") return;
+        if (b < item.price) return;
+
+        setBank(b - item.price);
+        const o = loadOwned();
+        o.push(item.id);
+        saveOwned(o);
+        beep(720, 0.06, "triangle", 0.03);
+        beep(980, 0.05, "sine", 0.03);
+        renderShop();
+      });
+
+      const equipBtn = document.createElement("button");
+      equipBtn.className = "btn primary";
+      equipBtn.textContent = equipped ? "Equipped" : "Equip";
+      equipBtn.disabled = !ownedAlready || equipped;
+
+      equipBtn.addEventListener("click", () => {
+        if (!isOwned(item.id)) return;
+        setEquipped(item.id);
+        beep(540, 0.05, "sine", 0.03);
+        renderShop();
+      });
+
+      right.appendChild(buyBtn);
+      right.appendChild(equipBtn);
+
+      row.appendChild(left);
+      row.appendChild(right);
+      shopGrid.appendChild(row);
+    }
+  }
+
+  function openShop(){
+    if (nameRequired) return;
+    if (running && !paused) setPaused(true);
+    renderShop();
+    shopModal.style.display = "flex";
+    shopModal.setAttribute("aria-hidden", "false");
+  }
+  function closeShop(){
+    shopModal.style.display = "none";
+    shopModal.setAttribute("aria-hidden", "true");
+  }
+
+  // ---------- Scoreboard ----------
+  function loadScores(){
+    try{
+      const raw = localStorage.getItem(SCORE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    }catch(e){
+      return [];
+    }
+  }
+  function saveScores(arr){
+    localStorage.setItem(SCORE_KEY, JSON.stringify(arr));
+  }
+  function normalizeName(s){
+    const t = String(s || "").trim();
+    if (!t) return "";
+    return t.replace(/\s+/g, " ").slice(0, 16);
+  }
+  function addScore(name, points){
+    const entry = { name, points: Math.floor(points), ts: Date.now() };
+    const arr = loadScores();
+    arr.push(entry);
+    arr.sort((a,b) => b.points - a.points);
+    saveScores(arr.slice(0, 10));
+  }
+  function formatWhen(ts){
+    try{
+      const d = new Date(ts);
+      return d.toLocaleString(undefined, { year:"numeric", month:"short", day:"2-digit", hour:"2-digit", minute:"2-digit" });
+    }catch(e){ return ""; }
+  }
+  function renderScoreboard(){
+    const arr = loadScores();
+    scoreList.innerHTML = "";
+
+    if (!arr.length){
+      if (!nameRequired) scoreMeta.textContent = "No scores yet — play a round!";
+      const li = document.createElement("li");
+      li.className = "scoreRow";
+      li.innerHTML = `
+        <div class="leftBits">
+          <div class="line1"><span class="rank">—</span><span class="who">No entries</span></div>
+          <div class="line2">Finish a game to save a score.</div>
+        </div>
+        <div class="pts">0</div>
+      `;
+      scoreList.appendChild(li);
+      return;
+    }
+
+    if (!nameRequired) scoreMeta.textContent = "Top scores saved on this device.";
+    arr.forEach((s, i) => {
+      const li = document.createElement("li");
+      li.className = "scoreRow";
+      li.innerHTML = `
+        <div class="leftBits">
+          <div class="line1">
+            <span class="rank">#${i+1}</span>
+            <span class="who">${escapeHtml(s.name || "Anonymous")}</span>
+            <span class="when">${formatWhen(s.ts)}</span>
+          </div>
+          <div class="line2">Points</div>
+        </div>
+        <div class="pts">${Math.floor(s.points)}</div>
+      `;
+      scoreList.appendChild(li);
+    });
+  }
+
+  function setPaused(next){
+    paused = !!next;
+    pauseBtn.textContent = paused ? "▶ Resume" : "⏸ Pause";
+    updateTimerUI();
+  }
+
+  function openScores({ promptSave = false } = {}){
+    if (running && !paused) setPaused(true);
+
+    if (promptSave && pendingScore){
+      nameRequired = true;
+      entryBox.classList.add("show");
+
+      const lastName = localStorage.getItem(NAME_KEY) || "";
+      nameInput.value = lastName;
+      saveScoreBtn.disabled = normalizeName(nameInput.value).length === 0;
+
+      scoreMeta.textContent = `Save your score: ${pendingScore.points} points (name required)`;
+      setTimeout(() => nameInput.focus(), 50);
+    } else {
+      nameRequired = false;
+      entryBox.classList.remove("show");
+      saveScoreBtn.disabled = true;
+    }
+
+    closeScoresBtn.disabled = nameRequired;
+    closeScoresBtn2.disabled = nameRequired;
+
+    renderScoreboard();
+    scoreModal.style.display = "flex";
+    scoreModal.setAttribute("aria-hidden", "false");
+  }
+
+  function closeScores(){
+    if (nameRequired) return;
+    scoreModal.style.display = "none";
+    scoreModal.setAttribute("aria-hidden", "true");
+    entryBox.classList.remove("show");
+  }
+
+  function commitPendingScore(){
+    if (!pendingScore) return;
+    const name = normalizeName(nameInput.value);
+    if (!name) return;
+
+    localStorage.setItem(NAME_KEY, name);
+    addScore(name, pendingScore.points);
+
+    // Add points to BANK when saved (currency)
+    addToBank(pendingScore.points);
+
+    pendingScore = null;
+    nameRequired = false;
+
+    entryBox.classList.remove("show");
+    closeScoresBtn.disabled = false;
+    closeScoresBtn2.disabled = false;
+
+    renderScoreboard();
+    scoreMeta.textContent = "Saved! Points added to your bank.";
+
+    beep(660, 0.06, "sine", 0.03);
+    beep(990, 0.05, "triangle", 0.03);
+  }
+
+  // ---------- Timer ----------
+  function updateTimerUI(){
+    timeLeftEl.textContent = formatMMSS(timeLeftSec);
+
+    if (!running || paused){
+      timeChipEl.textContent = "paused";
+      timeChipEl.classList.remove("timer-low");
+      timeChipEl.classList.add("paused");
+      return;
+    }
+
+    timeChipEl.textContent = "running";
+    timeChipEl.classList.remove("paused");
+    if (timeLeftSec <= 8) timeChipEl.classList.add("timer-low");
+    else timeChipEl.classList.remove("timer-low");
+  }
+
+  function stopTimer(){
+    if (timerId){
+      clearInterval(timerId);
+      timerId = null;
+    }
+  }
+
+  function startTimer(){
+    stopTimer();
+    timeLeftSec = GAME_DURATION_SEC;
+    updateTimerUI();
+
+    timerId = setInterval(() => {
+      if (!running || paused) return;
+      timeLeftSec = Math.max(0, timeLeftSec - 1);
+      updateTimerUI();
+      if (timeLeftSec === 0) endGame();
+    }, 1000);
+  }
+
+  // ---------- UI updates ----------
+  function updateHud(){
+    scoreEl.textContent = Math.floor(score).toString();
+    comboEl.textContent = combo.toString();
+    multChip.textContent = `x${multiplier}`;
+
+    let state = "cold";
+    if (combo >= 6) state = "🔥 hot";
+    else if (combo >= 3) state = "warm";
+    comboState.textContent = state;
+
+    const remaining = clamp(comboDeadline - now(), 0, comboMaxWindowMs);
+    comboFill.style.width = `${(remaining / comboMaxWindowMs) * 100}%`;
+
+    updateTimerUI();
+  }
+
+  // ---------- Mini dragons (Hard mode) ----------
+  function stopMiniSpawner(){
+    if (miniTimerId){
+      clearInterval(miniTimerId);
+      miniTimerId = null;
+    }
+    miniAlive.forEach(el => { try{ el.remove(); }catch(e){} });
+    miniAlive.clear();
+  }
+  function startMiniSpawner(){
+    stopMiniSpawner();
+    const m = curDiff().mini;
+    if (!m.enabled) return;
+    miniTimerId = setInterval(() => {
+      if (!running || paused) return;
+      spawnMiniDragon();
+    }, m.everyMs);
+  }
+
+  function spawnMiniDragon(){
+    if (!running || paused) return;
+
+    const el = document.createElement("div");
+    el.className = "miniDragon";
+
+    const size = Math.floor(rand(56, 96));
+    el.style.width = size + "px";
+    el.style.height = size + "px";
+
+    const fromLeft = Math.random() < 0.5;
+    const y = rand(110, window.innerHeight - 110);
+
+    const startX = fromLeft ? -size - 30 : window.innerWidth + 30;
+    const endX   = fromLeft ? window.innerWidth + 30 : -size - 30;
+
+    el.style.left = startX + "px";
+    el.style.top = y + "px";
+
+    const img = document.createElement("img");
+    img.src = dragonImg.src; // reuse dragon.png
+    img.alt = "Mini dragon";
+    img.draggable = false;
+    el.appendChild(img);
+
+    // per-mini hit test
+    const c = document.createElement("canvas");
+    const cx = c.getContext("2d", { willReadFrequently: true });
+    let ready = false;
+
+    function prep(){
+      if (!img.complete || !img.naturalWidth) return;
+      c.width = img.naturalWidth;
+      c.height = img.naturalHeight;
+      cx.clearRect(0,0,c.width,c.height);
+      cx.drawImage(img, 0, 0);
+      ready = true;
+    }
+    img.addEventListener("load", prep);
+    prep();
+
+    function miniOpaqueHit(clientX, clientY){
+      if (!ready) return true;
+      const r = img.getBoundingClientRect();
+      const x = clientX - r.left;
+      const y = clientY - r.top;
+      if (x < 0 || y < 0 || x > r.width || y > r.height) return false;
+
+      // contain mapping
+      const iw = img.naturalWidth, ih = img.naturalHeight;
+      const bw = r.width, bh = r.height;
+      const scale = Math.min(bw/iw, bh/ih);
+      const drawnW = iw*scale, drawnH = ih*scale;
+      const offX = (bw - drawnW)/2, offY = (bh - drawnH)/2;
+      if (x < offX || y < offY || x > offX+drawnW || y > offY+drawnH) return false;
+
+      const ix = Math.floor((x - offX)/scale);
+      const iy = Math.floor((y - offY)/scale);
+
+      try{
+        const a = cx.getImageData(ix, iy, 1, 1).data[3];
+        return a > 20;
+      }catch(e){
+        ready = false;
+        return true;
+      }
+    }
+
+    el.addEventListener("pointerdown", (e) => {
+      if (!running || paused) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+
+      if (!miniOpaqueHit(e.clientX, e.clientY)) return;
+
+      const pts = curDiff().mini.points;
+      score += pts;
+      spawnFloatText(e.clientX, e.clientY, `+${pts} MINI!`, "warn");
+      for (let i=0;i<4;i++) spawnCoin(e.clientX, e.clientY);
+      beep(980, 0.05, "triangle", 0.04);
+      beep(1320, 0.05, "sine", 0.03);
+
+      miniAlive.delete(el);
+      el.remove();
+      updateHud();
+    }, { passive:false });
+
+    stage.appendChild(el);
+    miniAlive.add(el);
+
+    const speed = curDiff().mini.speedPxPerSec;
+    const start = now();
+    const dist = Math.abs(endX - startX);
+    const durMs = (dist / speed) * 1000;
+
+    function anim(){
+      if (!document.body.contains(el)) return;
+
+      if (!running || paused){
+        requestAnimationFrame(anim);
+        return;
+      }
+
+      const t = clamp((now() - start) / durMs, 0, 1);
+      const x = startX + (endX - startX) * t;
+      el.style.left = x + "px";
+
+      const bob = Math.sin((now()-start)/140) * 6;
+      el.style.transform = `translateY(${bob}px) ${fromLeft ? "" : "scaleX(-1)"}`;
+
+      if (t >= 1){
+        miniAlive.delete(el);
+        el.remove();
+        return;
+      }
+      requestAnimationFrame(anim);
+    }
+    requestAnimationFrame(anim);
+  }
+
+  function reset(){
+    score = 0;
+    combo = 0;
+    multiplier = 1;
+    comboDeadline = 0;
+    weakSpotActive = false;
+    weakSpotEl.style.display = "none";
+    pendingScore = null;
+    nameRequired = false;
+    hint.style.opacity = ".72";
+    centerLine1.innerHTML = `Click / tap the dragon to collect treasure. Keep a streak going to build a <b>combo</b> and score faster.`;
+    stopMiniSpawner(); // clear any minis
+    updateHud();
+  }
+
+  // ---------- Effects ----------
+  function spawnFloatText(x, y, text, kind="good"){
+    const el = document.createElement('div');
+    el.className = 'float';
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.style.color =
+      kind === "warn" ? "rgba(255,220,150,.95)" :
+      kind === "bad"  ? "rgba(255,140,140,.95)" :
+                        "rgba(140,255,200,.95)";
+    el.textContent = text;
+    stage.appendChild(el);
+    setTimeout(() => el.remove(), 950);
+  }
+
+  function spawnCoin(x, y){
+    const el = document.createElement('div');
+    el.className = 'coin';
+    el.style.left = `${x + rand(-10, 10)}px`;
+    el.style.top  = `${y + rand(-6, 6)}px`;
+    el.innerHTML = `
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <defs>
+          <radialGradient id="g" cx="35%" cy="30%" r="80%">
+            <stop offset="0%" stop-color="rgba(255,255,210,.98)"/>
+            <stop offset="55%" stop-color="rgba(255,210,120,.95)"/>
+            <stop offset="100%" stop-color="rgba(200,140,40,.95)"/>
+          </radialGradient>
+        </defs>
+        <circle cx="12" cy="12" r="10" fill="url(#g)"/>
+        <circle cx="12" cy="12" r="8" fill="rgba(255,255,255,.10)"/>
+        <path d="M8 12h8" stroke="rgba(0,0,0,.18)" stroke-width="2" stroke-linecap="round"/>
+        <path d="M12 8v8" stroke="rgba(0,0,0,.18)" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    `;
+    stage.appendChild(el);
+    setTimeout(() => el.remove(), 900);
+  }
+
+  function dragonPop(){
+    dragonWrap.classList.remove('pop');
+    void dragonWrap.offsetWidth;
+    dragonWrap.classList.add('pop');
+  }
+
+  // ---------- Gameplay ----------
+  function computeMultiplier(c){
+    if (c >= 12) return 4;
+    if (c >= 8)  return 3;
+    if (c >= 4)  return 2;
+    return 1;
+  }
+
+  function maybeToggleWeakSpot(){
+    if (weakSpotActive) return;
+    if (Math.random() < 0.18){
+      weakSpotActive = true;
+      weakSpotUntil = now() + rand(1000, 1600);
+      weakSpotEl.style.display = "block";
+    }
+  }
+  function clearWeakSpot(){
+    weakSpotActive = false;
+    weakSpotEl.style.display = "none";
+  }
+
+  function handleTap(clientX, clientY){
+    if (!running || paused) return;
+
+    // map tap to image pixel so weakspot matches contain padding
+    const m = clientToImagePixel(clientX, clientY);
+    if (!m) return;
+
+    const px = m.ix / m.iw;
+    const py = m.iy / m.ih;
+
+    // matches CSS ring position
+    const wx = 0.49, wy = 0.66;
+    const radius = 0.07;
+
+    const weakSpotHit = weakSpotActive && (() => {
+      const dx = px - wx;
+      const dy = py - wy;
+      return (dx*dx + dy*dy) <= (radius*radius);
+    })();
+
+    const t = now();
+    combo = (t <= comboDeadline) ? combo + 1 : 1;
+    comboDeadline = t + comboMaxWindowMs;
+    multiplier = computeMultiplier(combo);
+
+    let base = curDiff().tapBase, bonus = 0;
+
+    if (weakSpotHit){
+      bonus = curDiff().weakBonus;
+      clearWeakSpot();
+      spawnFloatText(clientX, clientY, `+${(base+bonus)*multiplier} WEAK SPOT!`, "warn");
+      beep(880, 0.07, "triangle", 0.05);
+      beep(1320, 0.06, "sine", 0.04);
+    } else {
+      spawnFloatText(clientX, clientY, `+${base*multiplier}`, "good");
+      beep(420 + multiplier*80, 0.04, "sine", 0.035);
+    }
+
+    score += (base + bonus) * multiplier;
+
+    const coinCount = weakSpotHit ? 6 : clamp(multiplier, 1, 4);
+    for (let i=0;i<coinCount;i++) spawnCoin(clientX, clientY);
+
+    dragonPop();
+    if (combo >= 8 && Math.random() < 0.25) pickNewTarget(true);
+
+    hint.style.opacity = ".0";
+    updateHud();
+  }
+
+  function pickNewTarget(force=false){
+    const t = now();
+    if (!force && t - lastMoveAt < moveEveryMs) return;
+    lastMoveAt = t;
+
+    targetX = rand(20, 80);
+    targetY = rand(32, 78);
+
+    maybeToggleWeakSpot();
+    const base = curDiff().moveEveryBase;
+    moveEveryMs = clamp(base - combo*35, 420, base);
+  }
+
+  function tick(){
+    if (!running || paused){
+      requestAnimationFrame(tick);
+      return;
+    }
+
+    const t = now();
+    if (combo > 0 && t > comboDeadline){
+      combo = 0;
+      multiplier = 1;
+    }
+
+    if (weakSpotActive && t > weakSpotUntil) clearWeakSpot();
+    pickNewTarget(false);
+
+    const lerp = curDiff().lerp;
+    curX += (targetX - curX) * lerp;
+    curY += (targetY - curY) * lerp;
+
+    dragonWrap.style.left = `${curX}%`;
+    dragonWrap.style.top  = `${curY}%`;
+
+    updateHud();
+    requestAnimationFrame(tick);
+  }
+
+  function endGame(){
+    running = false;
+    paused = false;
+    stopTimer();
+    clearWeakSpot();
+    stopMiniSpawner();
+
+    pendingScore = { points: Math.floor(score), ts: Date.now() };
+
+    centerLine1.innerHTML = `⏱️ <b>Time’s up!</b> Final score: <b>${pendingScore.points}</b>.`;
+    centerMsg.classList.remove('hidden');
+
+    beep(220, 0.08, "triangle", 0.04);
+    beep(165, 0.10, "sine", 0.03);
+
+    pauseBtn.textContent = "⏸ Pause";
+    updateTimerUI();
+
+    openScores({ promptSave: true });
+  }
+
+  // ---------- Controls ----------
+  function start(){
+    if (running) return;
+    running = true;
+    paused = false;
+    pauseBtn.textContent = "⏸ Pause";
+    centerMsg.classList.add('hidden');
+    reset();
+
+    if (soundOn){
+      try{ ensureAudio(); audioCtx.resume && audioCtx.resume(); }catch(e){}
+    }
+
+    curX = 50; curY = 55;
+    targetX = rand(30, 70);
+    targetY = rand(40, 70);
+    lastMoveAt = 0;
+    moveEveryMs = curDiff().moveEveryBase;
+
+    startTimer();
+    startMiniSpawner();
+    requestAnimationFrame(tick);
+  }
+
+  function restart(){
+    if (nameRequired) return;
+    running = true;
+    paused = false;
+    pauseBtn.textContent = "⏸ Pause";
+    centerMsg.classList.add('hidden');
+    closeScores();
+    closeShop();
+    reset();
+
+    curX = 50; curY = 55;
+    targetX = rand(30, 70);
+    targetY = rand(40, 70);
+    lastMoveAt = 0;
+    moveEveryMs = curDiff().moveEveryBase;
+
+    startTimer();
+    startMiniSpawner();
+
+    beep(220, 0.06, "square", 0.03);
+    beep(330, 0.06, "square", 0.02);
+    requestAnimationFrame(tick);
+  }
+
+  function toggleSound(){
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? "🔊 Sound" : "🔇 Sound";
+    if (soundOn) { try{ ensureAudio(); }catch(e){} }
+  }
+
+  // Tap ONLY on visible pixels of the PNG
+  function onDragonPointerDown(e){
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (!isOpaqueHit(e.clientX, e.clientY)) return;
+    handleTap(e.clientX, e.clientY);
+  }
+  dragonWrap.addEventListener('pointerdown', onDragonPointerDown, { passive:false });
+
+  // ---------- Wiring ----------
+  playBtn.addEventListener('click', start);
+  restartBtn.addEventListener('click', restart);
+  soundBtn.addEventListener('click', toggleSound);
+
+  pauseBtn.addEventListener('click', () => {
+    if (!running || nameRequired) return;
+    setPaused(!paused);
+  });
+
+  scoresBtn.addEventListener('click', () => {
+    if (nameRequired) return;
+    openScores({ promptSave:false });
+  });
+
+  shopBtn.addEventListener('click', openShop);
+
+  modeBtn.addEventListener("click", () => {
+    if (nameRequired) return;
+    hardMode = !hardMode;
+    updateModeBtn();
+
+    // apply immediately if playing
+    if (running){
+      if (hardMode) startMiniSpawner();
+      else stopMiniSpawner();
+      moveEveryMs = curDiff().moveEveryBase;
+    }
+  });
+
+  // Scoreboard modal close
+  closeScoresBtn.addEventListener('click', closeScores);
+  closeScoresBtn2.addEventListener('click', closeScores);
+  scoreModal.addEventListener('click', (e) => { if (e.target === scoreModal) closeScores(); });
+
+  clearScoresBtn.addEventListener('click', () => {
+    localStorage.removeItem(SCORE_KEY);
+    renderScoreboard();
+  });
+
+  // Name validation
+  function refreshSaveEnabled(){
+    saveScoreBtn.disabled = normalizeName(nameInput.value).length === 0;
+  }
+  nameInput.addEventListener('input', refreshSaveEnabled);
+  saveScoreBtn.addEventListener('click', commitPendingScore);
+  nameInput.addEventListener('keydown', (e) => {
+    if (e.key === "Enter"){
+      e.preventDefault();
+      commitPendingScore();
+    }
+  });
+
+  // Shop modal close
+  closeShopBtn.addEventListener('click', () => { if (!nameRequired) closeShop(); });
+  closeShopBtn2.addEventListener('click', () => { if (!nameRequired) closeShop(); });
+  shopModal.addEventListener('click', (e) => { if (e.target === shopModal && !nameRequired) closeShop(); });
+
+  resetShopBtn.addEventListener('click', () => {
+    if (nameRequired) return;
+    localStorage.removeItem(BANK_KEY);
+    localStorage.removeItem(OWNED_KEY);
+    localStorage.removeItem(EQUIPPED_KEY);
+    setBank(0);
+    saveOwned(["none"]);
+    setEquipped("none");
+    renderShop();
+  });
+
+  // Keyboard: S / R / Esc / H (hard mode)
+  document.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === "s") toggleSound();
+    if (k === "r") restart();
+    if (k === "h"){
+      if (nameRequired) return;
+      hardMode = !hardMode;
+      updateModeBtn();
+      if (running){
+        if (hardMode) startMiniSpawner();
+        else stopMiniSpawner();
+        moveEveryMs = curDiff().moveEveryBase;
+      }
+    }
+    if (k === "escape"){
+      if (scoreModal.style.display === "flex") closeScores();
+      if (shopModal.style.display === "flex" && !nameRequired) closeShop();
+    }
+  });
+
+  // ---------- Init ----------
+  setBank(getBank());
+  renderEquipped();
+  renderShop();
+  renderScoreboard();
+  bankPtsEl.textContent = String(getBank());
+  updateModeBtn();
+
+})();
+</script>
+</body>
+</html>
